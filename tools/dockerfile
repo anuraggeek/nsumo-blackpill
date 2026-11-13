@@ -1,0 +1,8 @@
+# Same tools as CI, for building in a container:
+#   docker build -t nsumo-blackpill -f tools/dockerfile .
+#   docker run --rm -v "$PWD":/work -w /work nsumo-blackpill make
+FROM ubuntu:24.04
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+    && apt-get install -y --no-install-recommends make git \
+       gcc-arm-none-eabi libnewlib-arm-none-eabi cppcheck clang-format \
+    && rm -rf /var/lib/apt/lists/*

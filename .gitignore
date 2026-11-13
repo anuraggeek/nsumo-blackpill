@@ -1,0 +1,9 @@
+# Terminal (Makefile) and simulator build output
+build/
+sim/build/
+# STM32CubeIDE build output and per-user files
+Debug/
+Release/
+.settings/
+*.launch
+compile_commands.json
