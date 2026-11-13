@@ -1,0 +1,16 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  build_and_static_analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+      - name: Install toolchain and tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi cppcheck clang-format
+      - run: make format && git diff --quiet
+      - run: make cppcheck
+      - run: make HW=BLACKPILL
+      - run: make tests
