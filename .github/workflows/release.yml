@@ -28,7 +28,7 @@ jobs:
           for d in build/*/; do n=$(basename "$d"); cp "$d/$n.bin" "dist/$n.bin"; done
       - name: Build Windows simulator
         run: |
-          tools/sim_deps.sh
+          bash tools/sim_deps.sh
           make sim-windows
           cp run_sim.bat sim/windows/ 2>/dev/null || true
           sed -i 's#sim\\windows\\bin#bin#' sim/windows/run_sim.bat || true

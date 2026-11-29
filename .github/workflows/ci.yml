@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Fetch Bots2D
-        run: tools/sim_deps.sh
+        run: bash tools/sim_deps.sh
       - name: Install build dependencies
         run: |
           sudo apt-get update
