@@ -19,10 +19,13 @@ constexpr float motorAngularSpeedConstant = 0.0075f;
 constexpr float motorMaxVoltage = 6.0f;
 /* Angle of the left and right VL53L0X from straight ahead (radians, 0.52 = 30 degrees) */
 constexpr float sideSensorAngle = 0.52f;
-constexpr float rangeSensorMaxDistance = 0.8f; /* m, keep in sync with sim_drivers/vl53l0x.c */
+constexpr float rangeSensorMaxDistance = 0.75f; /* m, keep in sync with sim_drivers/vl53l0x.c */
 constexpr float rangeSensorUpdateRate = 0.03f; /* s, VL53L0X measures about every 30 ms */
 constexpr float lineSensorUpdateRate = 0.01f;  /* s */
 constexpr float twoPi = 6.2832f;
+/* Dohyo: 77 cm across including the 2.5 cm white border */
+constexpr float dohyoOuterRadius = 0.385f;
+constexpr float dohyoInnerRadius = dohyoOuterRadius - 0.025f;
 
 /* The Black Pill Nsumo: 2 motors, 3 range sensors, 4 line sensors */
 const Sumobot::Specification nsumoBlackPillSpec =
@@ -149,20 +152,24 @@ void updateWheelGrip(Sumobot *sumobot, Sumobot::WheelMotorIndex wheel, float out
 
 void NsumoScene::onFixedUpdate()
 {
-    const float outsideRadius = 0.38f;
-    updateWheelGrip(m_nsumo.get(), Sumobot::WheelMotorIndex::Left, outsideRadius);
-    updateWheelGrip(m_nsumo.get(), Sumobot::WheelMotorIndex::Right, outsideRadius);
+    /* Both robots lose drive on every wheel that has left the dohyo */
+    updateWheelGrip(m_nsumo.get(), Sumobot::WheelMotorIndex::Left, dohyoOuterRadius);
+    updateWheelGrip(m_nsumo.get(), Sumobot::WheelMotorIndex::Right, dohyoOuterRadius);
+    updateWheelGrip(m_opponent.get(), Sumobot::WheelMotorIndex::FrontLeft, dohyoOuterRadius);
+    updateWheelGrip(m_opponent.get(), Sumobot::WheelMotorIndex::FrontRight, dohyoOuterRadius);
+    updateWheelGrip(m_opponent.get(), Sumobot::WheelMotorIndex::BackLeft, dohyoOuterRadius);
+    updateWheelGrip(m_opponent.get(), Sumobot::WheelMotorIndex::BackRight, dohyoOuterRadius);
 }
 
 NsumoScene::NsumoScene() :
-    Scene("Black Pill Nsumo against a keyboard controlled sumobot (arrow keys)",
+    Scene("Black Pill Nsumo. SPACE = IR remote OK (start, press again to stop). Arrow keys drive the opponent.",
           PhysicsWorld::Gravity::TopView,
           (1 / 1000.0f))
 {
     const Dohyo::Specification dohyoSpec =
     {
-        0.35f, /* Inner radius (m) */
-        0.37f, /* Outer radius (m), the part between is the white border */
+        dohyoInnerRadius, /* Inner radius (m) */
+        dohyoOuterRadius, /* Outer radius (m), the part between is the white border */
         Dohyo::TextureType::Scratched
     };
     m_dohyo = std::make_unique<Dohyo>(this, dohyoSpec, glm::vec2{ 0.0f, 0.0f });

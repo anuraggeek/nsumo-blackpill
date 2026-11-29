@@ -26,13 +26,16 @@ typedef enum {
 } state_event_e;
 
 struct state_machine_data;
+struct ring_buffer;
 
-struct state_common_data {
+struct state_common_data
+{
     struct state_machine_data *sm_data;
     timer_t *timer;
     struct enemy enemy;
     line_e line;
     ir_cmd_e cmd;
+    struct ring_buffer *input_history; /* Last few inputs, see app/input_history.h */
 };
 
 void state_machine_post_internal_event(struct state_machine_data *data, state_event_e event);

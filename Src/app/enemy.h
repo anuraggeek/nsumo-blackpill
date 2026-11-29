@@ -16,11 +16,12 @@ typedef enum {
 typedef enum {
     ENEMY_RANGE_NONE = 0,
     ENEMY_RANGE_CLOSE, /* < 200 mm */
-    ENEMY_RANGE_MID,   /* 200..450 mm */
-    ENEMY_RANGE_FAR    /* 450..800 mm */
+    ENEMY_RANGE_MID, /* 200..450 mm */
+    ENEMY_RANGE_FAR /* 450..800 mm */
 } enemy_range_e;
 
-struct enemy {
+struct enemy
+{
     enemy_pos_e position;
     enemy_range_e range;
 };

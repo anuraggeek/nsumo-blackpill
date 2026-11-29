@@ -3,7 +3,10 @@
 #define TB6612FNG_H
 #include <stdint.h>
 
-typedef enum { TB6612FNG_LEFT, TB6612FNG_RIGHT } tb6612fng_e;
+typedef enum {
+    TB6612FNG_LEFT,
+    TB6612FNG_RIGHT
+} tb6612fng_e;
 typedef enum {
     TB6612FNG_MODE_STOP,
     TB6612FNG_MODE_FORWARD,
