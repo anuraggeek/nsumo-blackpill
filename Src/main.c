@@ -1,29 +1,44 @@
-/* Src/main.c */
+/* Src/main.c — Stage 5: TB6612FNG motor test */
 #include "drivers/mcu_init.h"
 #include "drivers/io.h"
-#include "drivers/uart.h"
-#include "drivers/adc.h"
-#include "drivers/ir_remote.h"
 #include "drivers/tb6612fng.h"
-#include "drivers/vl53l0x.h"
-#include "app/state_common.h"
 
-void state_machine_run(void);
+#define TEST_DUTY 35 /* % speed; raise to 60 if motors only hum */
 
-int main(void) {
+static void drive_both(tb6612fng_mode_e mode, uint8_t duty)
+{
+    tb6612fng_set_mode(TB6612FNG_LEFT, mode);
+    tb6612fng_set_mode(TB6612FNG_RIGHT, mode);
+    tb6612fng_set_pwm(TB6612FNG_LEFT, duty);
+    tb6612fng_set_pwm(TB6612FNG_RIGHT, duty);
+}
+
+int main(void)
+{
     mcu_init();
+    tb6612fng_init(); /* sets up PWM on PB8/PB9 and stops both motors */
 
-    /* --- STEP 1: LED BLINK BRING-UP TEST --- */
     while (1) {
-        io_set_out(IO_TEST_LED, IO_OUT_LOW);  /* PC13 LED ON */
-        busy_wait_ms(250);
-        io_set_out(IO_TEST_LED, IO_OUT_HIGH); /* PC13 LED OFF */
-        busy_wait_ms(250);
-    }
+        /* Forward 2 s, LED on */
+        io_set_out(IO_TEST_LED, IO_OUT_LOW);
+        drive_both(TB6612FNG_MODE_FORWARD, TEST_DUTY);
+        busy_wait_ms(2000);
 
-    /* --- FULL ROBOT STATE MACHINE (Uncomment when all hardware tests pass) --- */
-    // uart_init();
-    // state_machine_run();
+        /* Stop 1 s, LED off */
+        io_set_out(IO_TEST_LED, IO_OUT_HIGH);
+        tb6612fng_stop();
+        busy_wait_ms(1000);
+
+        /* Reverse 2 s, LED on */
+        io_set_out(IO_TEST_LED, IO_OUT_LOW);
+        drive_both(TB6612FNG_MODE_REVERSE, TEST_DUTY);
+        busy_wait_ms(2000);
+
+        /* Stop 1 s, LED off */
+        io_set_out(IO_TEST_LED, IO_OUT_HIGH);
+        tb6612fng_stop();
+        busy_wait_ms(1000);
+    }
 
     return 0;
 }

@@ -10,10 +10,11 @@
 #include "assert_handler.h"
 
 /* 1. Blink PC13 LED (Episode #24 [00:06:56]) */
-void test_led(void) {
+void test_led(void)
+{
     mcu_init();
     while (1) {
-        io_set_out(IO_TEST_LED, IO_OUT_LOW);  /* ON */
+        io_set_out(IO_TEST_LED, IO_OUT_LOW); /* ON */
         busy_wait_ms(250);
         io_set_out(IO_TEST_LED, IO_OUT_HIGH); /* OFF */
         busy_wait_ms(250);
@@ -21,7 +22,8 @@ void test_led(void) {
 }
 
 /* 2. Verify UART Ring Buffer & Trace (Episode #24 [00:08:32]) */
-void test_uart(void) {
+void test_uart(void)
+{
     mcu_init();
     uart_init();
     int count = 0;
@@ -34,7 +36,8 @@ void test_uart(void) {
 }
 
 /* 3. Verify TSOP38238 NEC IR Remote Decoding (Episode #24 [00:09:39]) */
-void test_ir_remote(void) {
+void test_ir_remote(void)
+{
     mcu_init();
     uart_init();
     ir_remote_init();
@@ -50,7 +53,8 @@ void test_ir_remote(void) {
 }
 
 /* 4. Verify TB6612FNG + N20 Motors at Safe Duty Cycle (Episode #24 [00:10:44]) */
-void test_tb6612fng(void) {
+void test_tb6612fng(void)
+{
     mcu_init();
     tb6612fng_init();
     while (1) {
@@ -72,7 +76,8 @@ void test_tb6612fng(void) {
 }
 
 /* 5. Verify 4x TCRT5000 Line Sensors via Circular DMA (Episode #24 [00:13:03]) */
-void test_adc_line(void) {
+void test_adc_line(void)
+{
     mcu_init();
     uart_init();
     adc_init();
@@ -80,14 +85,18 @@ void test_adc_line(void) {
         adc_channel_values_t v;
         adc_get_channel_values(v);
         uart_puts("ADC [FL, FR, BL, BR]: ");
-        for (int i = 0; i < 4; i++) { uart_print_int(v[i]); uart_putchar(' '); }
+        for (int i = 0; i < 4; i++) {
+            uart_print_int(v[i]);
+            uart_putchar(' ');
+        }
         uart_putchar('\n');
         busy_wait_ms(250);
     }
 }
 
 /* 6. Verify 3x VL53L0X ToF Laser Sensors + XSHUT Addressing (Episode #24 [00:16:34]) */
-void test_vl53l0x(void) {
+void test_vl53l0x(void)
+{
     mcu_init();
     uart_init();
     bool ok = vl53l0x_init();
@@ -99,15 +108,19 @@ void test_vl53l0x(void) {
         vl53l0x_read_range_multiple(r, &fresh);
         if (fresh) {
             uart_puts("ToF [Front, Left, Right] mm: ");
-            uart_print_int(r[VL53L0X_IDX_FRONT]); uart_putchar(' ');
-            uart_print_int(r[VL53L0X_IDX_LEFT]);  uart_putchar(' ');
-            uart_print_int(r[VL53L0X_IDX_RIGHT]); uart_putchar('\n');
+            uart_print_int(r[VL53L0X_IDX_FRONT]);
+            uart_putchar(' ');
+            uart_print_int(r[VL53L0X_IDX_LEFT]);
+            uart_putchar(' ');
+            uart_print_int(r[VL53L0X_IDX_RIGHT]);
+            uart_putchar('\n');
         }
         busy_wait_ms(100);
     }
 }
 
-int main(void) {
+int main(void)
+{
     test_led();
     return 0;
 }

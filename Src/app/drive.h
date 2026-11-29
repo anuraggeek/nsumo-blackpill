@@ -15,7 +15,12 @@ typedef enum {
     DRIVE_DIR_ARCTURN_WIDE_RIGHT,
 } drive_dir_e;
 
-typedef enum { DRIVE_SPEED_SLOW, DRIVE_SPEED_MEDIUM, DRIVE_SPEED_FAST, DRIVE_SPEED_MAX } drive_speed_e;
+typedef enum {
+    DRIVE_SPEED_SLOW,
+    DRIVE_SPEED_MEDIUM,
+    DRIVE_SPEED_FAST,
+    DRIVE_SPEED_MAX
+} drive_speed_e;
 
 void drive_init(void);
 void drive_stop(void);

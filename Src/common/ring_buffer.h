@@ -5,7 +5,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-struct ring_buffer {
+struct ring_buffer
+{
     uint8_t *buffer;
     uint8_t elem_size;
     uint8_t size;

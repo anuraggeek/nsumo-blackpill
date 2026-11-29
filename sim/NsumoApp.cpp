@@ -1,6 +1,7 @@
 #include "NsumoApp.h"
 #include "SceneMenu.h"
 #include "NsumoScene.h"
+#include "controller/sim_ir_remote.h"
 
 NsumoApp::NsumoApp() :
     Application("nsumo_sim")
@@ -15,7 +16,9 @@ NsumoApp::~NsumoApp()
 
 void NsumoApp::onKeyEvent(const Event::Key &keyEvent)
 {
-    (void)keyEvent;
+    if (keyEvent.code == Event::KeyCode::Space && keyEvent.action == Event::KeyAction::Press) {
+        sim_ir_remote_press_ok();
+    }
 }
 
 void NsumoApp::onFixedUpdate()

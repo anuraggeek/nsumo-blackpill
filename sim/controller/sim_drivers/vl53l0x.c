@@ -3,12 +3,19 @@
 #include "controller/voltage_lines.h"
 #include "microcontroller_c_bindings.h"
 
-// The simulated sensor outputs 0.0-1.0 for 0 to max range (0.8 m in NsumoScene.cpp)
-#define VOLTAGE_TO_RANGE_MM (800.0f)
+// The simulated sensor outputs 0.0-1.0 for 0 to max range (0.75 m in NsumoScene.cpp)
+#define VOLTAGE_TO_RANGE_MM (750.0f)
+// At (or very near) full scale the sensor sees nothing
+#define VOLTAGE_NOTHING_DETECTED (0.999f)
 
 static uint16_t read_range_mm(int voltage_line)
 {
-    return (uint16_t)(get_voltage(voltage_line) * VOLTAGE_TO_RANGE_MM);
+    const float voltage = get_voltage(voltage_line);
+    if (voltage >= VOLTAGE_NOTHING_DETECTED) {
+        // Same value the real driver reports when nothing is in range
+        return VL53L0X_OUT_OF_RANGE;
+    }
+    return (uint16_t)(voltage * VOLTAGE_TO_RANGE_MM);
 }
 
 bool vl53l0x_init(void)
