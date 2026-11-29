@@ -1,16 +1,52 @@
 name: CI
-on: [push, pull_request]
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build_and_static_analysis:
+  firmware:
+    name: Firmware (format · cppcheck · build · tests)
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout the repository
-        uses: actions/checkout@v4
-      - name: Install toolchain and tools
+      - uses: actions/checkout@v4
+      - name: Install ARM toolchain and tools
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi cppcheck clang-format
-      - run: make format && git diff --quiet
-      - run: make cppcheck
-      - run: make HW=BLACKPILL
-      - run: make tests
+      - name: Check formatting
+        run: make format && git diff --exit-code
+      - name: Static analysis
+        run: make cppcheck
+      - name: Build firmware
+        run: make HW=BLACKPILL
+      - name: Build every bring-up test
+        run: make tests
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsumo-firmware
+          path: |
+            build/*/*.bin
+            build/*/*.elf
+          if-no-files-found: error
+
+  simulator:
+    name: Simulator (Linux build)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch Bots2D
+        run: tools/sim_deps.sh
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ xorg-dev libgl1-mesa-dev
+      - name: Build simulator
+        run: make sim

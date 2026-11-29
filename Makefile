@@ -3,7 +3,8 @@
 #   make TEST=test_uart       build one bring-up test from Src/test/test.c
 #   make flash                build + flash over ST-Link (add TEST=... to flash a test)
 #   make terminal PORT=COM5   open the UART output (115200 baud)
-#   make tests | size | symbols | cppcheck | format | sim | sim-run | clean
+#   make tests | size | symbols | cppcheck | format | clean
+#   make sim-deps | sim | sim-run | sim-windows   2D simulator (see docs/simulator.md)
 
 HW ?= BLACKPILL
 ifneq ($(HW),BLACKPILL)
@@ -56,6 +57,8 @@ SOURCES_WITH_HEADERS = \
 	Src/app/drive.c \
 	Src/app/line.c \
 	Src/app/enemy.c \
+	Src/app/input_history.c \
+	Src/app/state_retreat.c \
 	Src/app/state_machine.c
 
 ifeq ($(TEST),)
@@ -102,7 +105,7 @@ FLASH_CMD = st-flash --reset write $(TARGET).bin 0x08000000
 TERMINAL_CMD = picocom -b 115200 $(PORT)
 endif
 
-.PHONY: all clean flash cppcheck format size symbols addr2line terminal tests sim sim-run
+.PHONY: all clean flash cppcheck format size symbols addr2line terminal tests sim-deps sim sim-run sim-windows
 
 all: $(TARGET).bin size
 
@@ -153,9 +156,21 @@ tests:
 	@tools/build_tests.sh
 
 # 2D simulator (needs cmake, a PC compiler and the bots2d submodule)
+sim-deps:
+	@tools/sim_deps.sh
+
 sim:
-	cmake -S sim -B sim/build
+	cmake -S sim -B sim/build -DCMAKE_BUILD_TYPE=Release
 	cmake --build sim/build
 
 sim-run: sim
 	cd sim/build/bin && ./nsumo_sim
+
+# Windows .exe of the simulator, cross-compiled on Linux/WSL
+# (needs: sudo apt install g++-mingw-w64-x86-64-posix). Result: sim/windows/bin/nsumo_sim.exe
+sim-windows:
+	cmake -S sim -B sim/build-windows -DCMAKE_TOOLCHAIN_FILE=$(CURDIR)/sim/toolchain-mingw64.cmake -DCMAKE_BUILD_TYPE=Release
+	cmake --build sim/build-windows
+	mkdir -p sim/windows/bin sim/windows/assets
+	cp sim/build-windows/bin/nsumo_sim.exe sim/windows/bin/
+	cp -r external/bots2d/assets/textures sim/windows/assets/

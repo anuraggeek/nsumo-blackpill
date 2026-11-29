@@ -7,3 +7,14 @@ Release/
 .settings/
 *.launch
 compile_commands.json
+
+# Windows build of the simulator (make sim-windows)
+sim/build-windows/
+sim/windows/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
