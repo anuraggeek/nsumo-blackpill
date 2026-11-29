@@ -15,7 +15,7 @@ jobs:
     name: Firmware (format · cppcheck · build · tests)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install ARM toolchain and tools
         run: |
           sudo apt-get update
@@ -41,7 +41,7 @@ jobs:
     name: Simulator (Linux build)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fetch Bots2D
         run: bash tools/sim_deps.sh
       - name: Install build dependencies
