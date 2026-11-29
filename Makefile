@@ -153,11 +153,11 @@ terminal:
 
 tests:
 	@# Build every test function in Src/test/test.c
-	@tools/build_tests.sh
+	@bash tools/build_tests.sh
 
 # 2D simulator (needs cmake, a PC compiler and the bots2d submodule)
 sim-deps:
-	@tools/sim_deps.sh
+	@bash tools/sim_deps.sh
 
 sim:
 	cmake -S sim -B sim/build -DCMAKE_BUILD_TYPE=Release
