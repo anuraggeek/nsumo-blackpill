@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nsumo simulator: STM32F401 Black Pill mini-sumo</title>
+<style>
+  :root {
+    --bg: #0b0d10; --panel: #12151a; --panel2: #181c23; --line: #262c36;
+    --text: #e6e9ee; --muted: #8b95a5; --accent: #f97316; --green: #22c55e;
+    --cyan: #22d3ee; --red: #ef4444; --amber: #f59e0b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .app { display: flex; height: 100vh; min-height: 560px; }
+  .stage { flex: 0 0 70%; position: relative; min-width: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .overlay { position: absolute; left: 0; right: 0; top: 14px; text-align: center; pointer-events: none; }
+  .banner { display: inline-block; padding: 8px 16px; border-radius: 6px; background: rgba(18,21,26,.88);
+            border: 1px solid var(--line); font-weight: 600; letter-spacing: .02em; }
+  .banner.hidden { display: none; }
+  .hud { position: absolute; left: 14px; bottom: 12px; color: var(--muted); font: 12px var(--mono); pointer-events: none; }
+  .score { position: absolute; left: 14px; top: 14px; font: 12px var(--mono); color: var(--muted); }
+  .score b { color: var(--text); font-size: 15px; }
+  aside { flex: 1 1 30%; min-width: 300px; background: var(--panel); border-left: 1px solid var(--line);
+          overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  h1 { font-size: 15px; margin: 0; letter-spacing: .02em; }
+  h1 small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  section { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  section h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; }
+  .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font: 600 13px var(--mono); border: 1px solid transparent; }
+  .badge.WAIT { background: #1f2937; color: #cbd5e1; border-color: #374151; }
+  .badge.SEARCH { background: #0c2a3a; color: var(--cyan); border-color: #155e75; }
+  .badge.ATTACK { background: #3a1010; color: #fca5a5; border-color: #7f1d1d; }
+  .badge.RETREAT { background: #3a2a08; color: #fcd34d; border-color: #78350f; }
+  .badge.MANUAL { background: #1e1b4b; color: #c7d2fe; border-color: #3730a3; }
+  .badge.ASSERT { background: var(--red); color: #fff; }
+  .remote { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; max-width: 230px; margin: 0 auto; }
+  button { font: 600 12px system-ui, sans-serif; color: var(--text); background: #232934; border: 1px solid #343c4a;
+           border-radius: 6px; padding: 9px 6px; cursor: pointer; }
+  button:hover { background: #2c3441; }
+  button:active { transform: translateY(1px); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button.ok { background: var(--accent); border-color: #c2570c; color: #111; }
+  button.ok:hover { background: #fb8a3c; }
+  .wide { grid-column: 1 / -1; }
+  .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  .tof { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+  .tof div { background: #10141a; border: 1px solid var(--line); border-radius: 6px; padding: 6px 2px; }
+  .tof span { display: block; color: var(--muted); font-size: 11px; }
+  .tof b { font: 600 14px var(--mono); }
+  .tof b.hit { color: var(--amber); }
+  .bar { display: grid; grid-template-columns: 26px 1fr 44px; align-items: center; gap: 8px; margin: 4px 0; font: 12px var(--mono); }
+  .track { height: 8px; background: #10141a; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .fill { height: 100%; width: 0; background: var(--cyan); }
+  .fill.white { background: var(--red); }
+  .fill.pwm { background: var(--accent); }
+  .fill.pwm.rev { background: #a78bfa; }
+  .bar .v { text-align: right; }
+  #trace { height: 190px; overflow-y: auto; background: #07090c; border: 1px solid var(--line); border-radius: 6px;
+           padding: 6px 8px; font: 11.5px/1.45 var(--mono); color: #9fe6b0; white-space: pre-wrap; word-break: break-word; }
+  #trace .t { color: #55606f; }
+  #trace .w { color: var(--amber); }
+  label.toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  input[type=range] { width: 120px; accent-color: var(--accent); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+  @media (max-width: 900px) {
+    .app { flex-direction: column; height: auto; }
+    .stage { flex: none; height: 62vh; min-height: 340px; }
+    aside { border-left: 0; border-top: 1px solid var(--line); min-width: 0; }
+    .overlay { top: 40px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="stage">
+    <canvas id="arena" aria-label="Top-down view of the dohyo with both robots"></canvas>
+    <div class="score mono">NSUMO <b id="scoreN">0</b> : <b id="scoreO">0</b> OPPONENT</div>
+    <div class="overlay"><span id="banner" class="banner">Press START on the IR remote (or Space)</span></div>
+    <div class="hud" id="hud"></div>
+  </div>
+  <aside>
+    <h1>Nsumo simulator<small>STM32F401CCU6 Black Pill, 2x N20, TB6612FNG, 3x VL53L0X, 4x TCRT5000</small></h1>
+
+    <section>
+      <h2>IR remote (TSOP38238, NEC)</h2>
+      <div class="remote">
+        <span></span><button data-cmd="UP" aria-label="Up">&#9650;</button><span></span>
+        <button data-cmd="LEFT" aria-label="Left">&#9664;</button>
+        <button class="ok" data-cmd="OK">START / STOP</button>
+        <button data-cmd="RIGHT" aria-label="Right">&#9654;</button>
+        <span></span><button data-cmd="DOWN" aria-label="Down">&#9660;</button><span></span>
+        <button class="wide" id="btnManual">MANUAL MODE</button>
+      </div>
+      <p class="hint">As in the firmware: the first command starts the match, any later command switches to MANUAL, where the arrows drive and START / STOP halts. Reset Match returns to WAIT.</p>
+    </section>
+
+    <section>
+      <h2>State machine</h2>
+      <div class="row"><span id="state" class="badge WAIT">WAIT</span><span class="mono" id="substate">-</span></div>
+      <div class="row"><span>Timer</span><span class="mono" id="timer">-</span></div>
+      <div class="row"><span>Last enemy seen to a side</span><span class="mono" id="lastdir">-</span></div>
+    </section>
+
+    <section>
+      <h2>VL53L0X range (mm)</h2>
+      <div class="tof">
+        <div><span>Left</span><b id="tofL">-</b></div>
+        <div><span>Front</span><b id="tofF">-</b></div>
+        <div><span>Right</span><b id="tofR">-</b></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>TCRT5000 line sensors (12-bit ADC, white &lt; 1200)</h2>
+      <div class="bar"><span>FL</span><div class="track"><div class="fill" id="adc0"></div></div><span class="v" id="adcv0">0</span></div>
+      <div class="bar"><span>FR</span><div class="track"><div class="fill" id="adc1"></div></div><span class="v" id="adcv1">0</span></div>
+      <div class="bar"><span>BL</span><div class="track"><div class="fill" id="adc2"></div></div><span class="v" id="adcv2">0</span></div>
+      <div class="bar"><span>BR</span><div class="track"><div class="fill" id="adc3"></div></div><span class="v" id="adcv3">0</span></div>
+    </section>
+
+    <section>
+      <h2>TB6612FNG motor driver</h2>
+      <div class="bar"><span>A</span><div class="track"><div class="fill pwm" id="pwmA"></div></div><span class="v" id="pwmvA">0%</span></div>
+      <div class="bar"><span>B</span><div class="track"><div class="fill pwm" id="pwmB"></div></div><span class="v" id="pwmvB">0%</span></div>
+      <div class="row"><span>Battery (1x 18650)</span><span class="mono" id="vbat">3.70 V</span></div>
+      <p class="hint">A = left motor, B = right motor. Orange = forward, violet = reverse.</p>
+    </section>
+
+    <section>
+      <h2>Match</h2>
+      <div class="controls">
+        <button id="btnReset">Reset Match</button>
+        <label class="toggle"><input type="checkbox" id="chkAI"> AI sparring bot</label>
+      </div>
+      <div class="row" style="margin-top:8px"><span>Speed <span class="mono" id="speedv">1x</span></span>
+        <input type="range" id="speed" min="0" max="2" step="1" value="1" aria-label="Simulation speed"></div>
+      <p class="hint">Drive the green opponent with W A S D or the arrow keys.</p>
+    </section>
+
+    <section>
+      <h2>UART trace [115200 baud]</h2>
+      <div id="trace" role="log" aria-live="off"></div>
+    </section>
+  </aside>
+</div>
+
+<script>
+"use strict";
+/* ============================================================================
+ * Nsumo browser simulator
+ *
+ * Part 1 (FIRMWARE) is a line-for-line JavaScript port of Src/app/ from the
+ * STM32 project: drive.c, enemy.c, line.c, input_history.c, state_retreat.c
+ * and state_machine.c. Names and numbers are the same as in the C code, so a
+ * change in the firmware can be copied here.
+ * Part 2 (WORLD) is the physics and the simulated sensors and motors.
+ * Part 3 (UI) draws the canvas and the telemetry sidebar.
+ * ========================================================================== */
+
+/* ------------------------------ Part 1: FIRMWARE --------------------------- */
+
+/* drivers/ir_remote.h */
+const IR_CMD = { NONE: 0x00, "0": 0x98, UP: 0x18, DOWN: 0x4A, LEFT: 0x10, RIGHT: 0x5A, OK: 0x38 };
+/* drivers/vl53l0x.h */
+const VL53L0X_OUT_OF_RANGE = 8190;
+const VL53L0X_IDX_FRONT = 0, VL53L0X_IDX_LEFT = 1, VL53L0X_IDX_RIGHT = 2;
+/* drivers/tb6612fng.h */
+const TB6612FNG_LEFT = 0, TB6612FNG_RIGHT = 1;
+const MODE_STOP = 0, MODE_FORWARD = 1, MODE_REVERSE = 2;
+
+/* app/drive.h */
+const DIR = { FORWARD: 0, REVERSE: 1, ROTATE_LEFT: 2, ROTATE_RIGHT: 3, ARCTURN_SHARP_LEFT: 4, ARCTURN_SHARP_RIGHT: 5,
+              ARCTURN_MID_LEFT: 6, ARCTURN_MID_RIGHT: 7, ARCTURN_WIDE_LEFT: 8, ARCTURN_WIDE_RIGHT: 9 };
+const SPEED = { SLOW: 0, MEDIUM: 1, FAST: 2, MAX: 3 };
+const speed_map = [35, 55, 80, 100]; /* PWM duty cycle in % */
+
+/* app/enemy.h */
+const POS = { NONE: 0, FRONT_LEFT: 1, FRONT: 2, FRONT_RIGHT: 3, LEFT: 4, RIGHT: 5, FRONT_ALL: 6 };
+const RANGE = { NONE: 0, CLOSE: 1, MID: 2, FAR: 3 };
+const RANGE_MAX_DOHYO_MM = 750, RANGE_CLOSE_MM = 200, RANGE_MID_MM = 450;
+
+/* app/line.h */
+const LINE = { NONE: 0, FRONT: 1, BACK: 2, LEFT: 3, RIGHT: 4, FRONT_LEFT: 5, FRONT_RIGHT: 6, BACK_LEFT: 7, BACK_RIGHT: 8,
+               DIAGONAL_LEFT: 9, DIAGONAL_RIGHT: 10 };
+const LINE_WHITE_THRESHOLD = 1200;
+
+/* app/state_common.h */
+const STATE = { WAIT: 0, SEARCH: 1, ATTACK: 2, RETREAT: 3, MANUAL: 4 };
+const EVENT = { TIMOUT: 0, LINE: 1, ENEMY: 2, FINISHED: 3, COMMAND: 4, NONE: 5 };
+
+/* app/state_machine.c */
+const SEARCH_STATE_ROTATE_TIMEOUT_MS = 400, SEARCH_STATE_FORWARD_TIMEOUT_MS = 3000;
+const SEARCH_STATE_ROTATE = 0, SEARCH_STATE_FORWARD = 1;
+const ATTACK_TIMEOUT_MS = 5000;
+const INPUT_HISTORY_SIZE = 6;
+
+/* app/state_retreat.c */
+const RETREAT = { REVERSE: 0, FORWARD: 1, ROTATE_LEFT: 2, ROTATE_RIGHT: 3, ARCTURN_LEFT: 4, ARCTURN_RIGHT: 5,
+                  ALIGN_LEFT: 6, ALIGN_RIGHT: 7 };
+const retreat_states = [];
+retreat_states[RETREAT.REVERSE]       = [[DIR.REVERSE, SPEED.MAX, 300]];
+retreat_states[RETREAT.FORWARD]       = [[DIR.FORWARD, SPEED.FAST, 300]];
+retreat_states[RETREAT.ROTATE_LEFT]   = [[DIR.ROTATE_LEFT, SPEED.FAST, 150]];
+retreat_states[RETREAT.ROTATE_RIGHT]  = [[DIR.ROTATE_RIGHT, SPEED.FAST, 150]];
+retreat_states[RETREAT.ARCTURN_LEFT]  = [[DIR.ARCTURN_SHARP_LEFT, SPEED.MAX, 150]];
+retreat_states[RETREAT.ARCTURN_RIGHT] = [[DIR.ARCTURN_SHARP_RIGHT, SPEED.MAX, 150]];
+retreat_states[RETREAT.ALIGN_LEFT]    = [[DIR.REVERSE, SPEED.MAX, 300], [DIR.ARCTURN_SHARP_LEFT, SPEED.MAX, 250],
+                                         [DIR.ARCTURN_MID_RIGHT, SPEED.MAX, 300]];
+retreat_states[RETREAT.ALIGN_RIGHT]   = [[DIR.REVERSE, SPEED.MAX, 300], [DIR.ARCTURN_SHARP_RIGHT, SPEED.MAX, 250],
+                                         [DIR.ARCTURN_MID_LEFT, SPEED.MAX, 300]];
+
+/* Transition table, same rows as state_transitions[] in state_machine.c */
+const state_transitions = [
+  [STATE.WAIT, EVENT.NONE, STATE.WAIT], [STATE.WAIT, EVENT.LINE, STATE.WAIT], [STATE.WAIT, EVENT.ENEMY, STATE.WAIT],
+  [STATE.WAIT, EVENT.COMMAND, STATE.SEARCH],
+  [STATE.SEARCH, EVENT.NONE, STATE.SEARCH], [STATE.SEARCH, EVENT.TIMOUT, STATE.SEARCH],
+  [STATE.SEARCH, EVENT.ENEMY, STATE.ATTACK], [STATE.SEARCH, EVENT.LINE, STATE.RETREAT],
+  [STATE.SEARCH, EVENT.COMMAND, STATE.MANUAL],
+  [STATE.ATTACK, EVENT.ENEMY, STATE.ATTACK], [STATE.ATTACK, EVENT.LINE, STATE.RETREAT],
+  [STATE.ATTACK, EVENT.NONE, STATE.SEARCH], [STATE.ATTACK, EVENT.TIMOUT, STATE.SEARCH],
+  [STATE.ATTACK, EVENT.COMMAND, STATE.MANUAL],
+  [STATE.RETREAT, EVENT.LINE, STATE.RETREAT], [STATE.RETREAT, EVENT.FINISHED, STATE.SEARCH],
+  [STATE.RETREAT, EVENT.TIMOUT, STATE.RETREAT], [STATE.RETREAT, EVENT.ENEMY, STATE.RETREAT],
+  [STATE.RETREAT, EVENT.NONE, STATE.RETREAT], [STATE.RETREAT, EVENT.COMMAND, STATE.MANUAL],
+  [STATE.MANUAL, EVENT.COMMAND, STATE.MANUAL], [STATE.MANUAL, EVENT.NONE, STATE.MANUAL],
+  [STATE.MANUAL, EVENT.LINE, STATE.MANUAL], [STATE.MANUAL, EVENT.ENEMY, STATE.MANUAL],
+];
+
+function nameOf(table, value) {
+  for (const k in table) { if (table[k] === value) { return k; } }
+  return "?";
+}
+
+function enemy_at_front(e) { return e.position === POS.FRONT || e.position === POS.FRONT_ALL; }
+function enemy_at_left(e)  { return e.position === POS.LEFT  || e.position === POS.FRONT_LEFT; }
+function enemy_at_right(e) { return e.position === POS.RIGHT || e.position === POS.FRONT_RIGHT; }
+
+/* One instance = one microcontroller running the firmware.
+ * hal provides what Src/drivers provides on the robot:
+ *   millis(), ranges() -> [front,left,right] mm, adc() -> [fl,fr,bl,br],
+ *   irCmd() -> one pending IR command or IR_CMD.NONE,
+ *   motor(side, mode, duty), trace(text) */
+class NsumoFirmware {
+  constructor(hal) {
+    this.hal = hal;
+    this.reset();
+  }
+
+  reset() {
+    this.state = STATE.WAIT;
+    this.timer = 0;
+    this.internal_event = EVENT.NONE;
+    this.search_substate = SEARCH_STATE_ROTATE;
+    this.enemy = { position: POS.NONE, range: RANGE.NONE };
+    this.line = LINE.NONE;
+    this.cmd = IR_CMD.NONE;
+    this.history = [];             /* newest entry last, at most INPUT_HISTORY_SIZE */
+    this.retreat_state = RETREAT.REVERSE;
+    this.retreat_move_idx = 0;
+    this.asserted = null;
+    this.modes = [MODE_STOP, MODE_STOP];
+    this.duty = [0, 0];
+    this.drive_stop();
+  }
+
+  ASSERT(cond, where) {
+    if (!cond && !this.asserted) {
+      this.asserted = where;
+      this.drive_stop();
+      this.hal.trace("[ASSERT] " + where, true);
+    }
+  }
+
+  /* ---- timer.h ---- */
+  timer_start(ms) { this.timer = this.hal.millis() + ms; if (this.timer === 0) { this.timer = 1; } }
+  timer_clear() { this.timer = 0; }
+  timer_timed_out() { return this.timer !== 0 && this.hal.millis() - this.timer >= 0; }
+
+  /* ---- drive.c ---- */
+  drive_stop() {
+    this.set_motor(TB6612FNG_LEFT, MODE_STOP, 0);
+    this.set_motor(TB6612FNG_RIGHT, MODE_STOP, 0);
+  }
+  set_motor(side, mode, duty) {
+    this.modes[side] = mode;
+    this.duty[side] = duty;
+    this.hal.motor(side, mode, duty);
+  }
+  drive_set(dir, speed) {
+    const base = speed_map[speed];
+    let left_pwm = base, right_pwm = base;
+    let left_mode = MODE_FORWARD, right_mode = MODE_FORWARD;
+    switch (dir) {
+    case DIR.FORWARD: break;
+    case DIR.REVERSE: left_mode = MODE_REVERSE; right_mode = MODE_REVERSE; break;
+    case DIR.ROTATE_LEFT: left_mode = MODE_REVERSE; right_mode = MODE_FORWARD; break;
+    case DIR.ROTATE_RIGHT: left_mode = MODE_FORWARD; right_mode = MODE_REVERSE; break;
+    case DIR.ARCTURN_SHARP_LEFT:  left_pwm  = Math.floor(base / 4); break;
+    case DIR.ARCTURN_SHARP_RIGHT: right_pwm = Math.floor(base / 4); break;
+    case DIR.ARCTURN_MID_LEFT:    left_pwm  = Math.floor(base / 2); break;
+    case DIR.ARCTURN_MID_RIGHT:   right_pwm = Math.floor(base / 2); break;
+    case DIR.ARCTURN_WIDE_LEFT:   left_pwm  = Math.floor((base * 3) / 4); break;
+    case DIR.ARCTURN_WIDE_RIGHT:  right_pwm = Math.floor((base * 3) / 4); break;
+    }
+    this.set_motor(TB6612FNG_LEFT, left_mode, left_pwm);
+    this.set_motor(TB6612FNG_RIGHT, right_mode, right_pwm);
+  }
+
+  /* ---- enemy.c ---- */
+  enemy_get() {
+    const r = this.hal.ranges();
+    const f = r[VL53L0X_IDX_FRONT] < RANGE_MAX_DOHYO_MM;
+    const l = r[VL53L0X_IDX_LEFT] < RANGE_MAX_DOHYO_MM;
+    const rt = r[VL53L0X_IDX_RIGHT] < RANGE_MAX_DOHYO_MM;
+    const e = { position: POS.NONE, range: RANGE.NONE };
+    let min_d = VL53L0X_OUT_OF_RANGE;
+    if (f && l && rt) { e.position = POS.FRONT_ALL;   min_d = r[VL53L0X_IDX_FRONT]; }
+    else if (f && l)  { e.position = POS.FRONT_LEFT;  min_d = r[VL53L0X_IDX_FRONT]; }
+    else if (f && rt) { e.position = POS.FRONT_RIGHT; min_d = r[VL53L0X_IDX_FRONT]; }
+    else if (f)       { e.position = POS.FRONT;       min_d = r[VL53L0X_IDX_FRONT]; }
+    else if (l)       { e.position = POS.LEFT;        min_d = r[VL53L0X_IDX_LEFT]; }
+    else if (rt)      { e.position = POS.RIGHT;       min_d = r[VL53L0X_IDX_RIGHT]; }
+    if (e.position !== POS.NONE) {
+      if (min_d < RANGE_CLOSE_MM) { e.range = RANGE.CLOSE; }
+      else if (min_d < RANGE_MID_MM) { e.range = RANGE.MID; }
+      else { e.range = RANGE.FAR; }
+    }
+    return e;
+  }
+
+  /* ---- line.c ---- */
+  line_get() {
+    const v = this.hal.adc();
+    const fl = v[0] < LINE_WHITE_THRESHOLD, fr = v[1] < LINE_WHITE_THRESHOLD;
+    const bl = v[2] < LINE_WHITE_THRESHOLD, br = v[3] < LINE_WHITE_THRESHOLD;
+    if (fl && fr) { return LINE.FRONT; }
+    if (bl && br) { return LINE.BACK; }
+    if (fl && bl) { return LINE.LEFT; }
+    if (fr && br) { return LINE.RIGHT; }
+    if (fl) { return LINE.FRONT_LEFT; }
+    if (fr) { return LINE.FRONT_RIGHT; }
+    if (bl) { return LINE.BACK_LEFT; }
+    if (br) { return LINE.BACK_RIGHT; }
+    return LINE.NONE;
+  }
+
+  /* ---- input_history.c ---- */
+  input_history_save(input) {
+    if (input.enemy.position === POS.NONE && input.line === LINE.NONE) { return; }
+    const n = this.history.length;
+    if (n > 0) {
+      const last = this.history[n - 1];
+      if (last.line === input.line && last.enemy.position === input.enemy.position
+          && last.enemy.range === input.enemy.range) { return; }
+    }
+    this.history.push(input);
+    if (this.history.length > INPUT_HISTORY_SIZE) { this.history.shift(); } /* overwrite the oldest */
+    this.hal.trace("hist: " + this.history.map(inputToString).join(" | "));
+  }
+  input_history_last_directed_enemy() {
+    for (let i = this.history.length - 1; i >= 0; i--) {
+      const e = this.history[i].enemy;
+      if (enemy_at_left(e) || enemy_at_right(e)) { return e; }
+    }
+    return { position: POS.NONE, range: RANGE.NONE };
+  }
+
+  /* ---- state_machine.c ---- */
+  post_internal_event(ev) {
+    this.ASSERT(this.internal_event === EVENT.NONE, "state_machine.c: internal event already pending");
+    this.internal_event = ev;
+  }
+
+  state_search_enter(from, ev) {
+    if (from === STATE.SEARCH && ev === EVENT.NONE) { return; }
+    if (from === STATE.SEARCH && ev === EVENT.TIMOUT) {
+      this.search_substate = (this.search_substate === SEARCH_STATE_ROTATE) ? SEARCH_STATE_FORWARD : SEARCH_STATE_ROTATE;
+    } else if (from === STATE.RETREAT) {
+      this.search_substate = SEARCH_STATE_ROTATE;
+    }
+    if (this.search_substate === SEARCH_STATE_ROTATE) {
+      const last_enemy = this.input_history_last_directed_enemy();
+      if (enemy_at_right(last_enemy)) {
+        this.drive_set(DIR.ROTATE_RIGHT, SPEED.FAST);
+      } else {
+        this.drive_set(DIR.ROTATE_LEFT, SPEED.FAST);
+      }
+      this.timer_start(SEARCH_STATE_ROTATE_TIMEOUT_MS);
+    } else {
+      this.drive_set(DIR.FORWARD, SPEED.FAST);
+      this.timer_start(SEARCH_STATE_FORWARD_TIMEOUT_MS);
+    }
+  }
+
+  state_attack_enter() {
+    if (enemy_at_front(this.enemy)) {
+      this.drive_set(DIR.FORWARD, SPEED.MAX);
+    } else if (enemy_at_left(this.enemy)) {
+      this.drive_set(DIR.ARCTURN_MID_LEFT, SPEED.FAST);
+    } else {
+      this.drive_set(DIR.ARCTURN_MID_RIGHT, SPEED.FAST);
+    }
+    this.timer_start(ATTACK_TIMEOUT_MS);
+  }
+
+  /* ---- state_retreat.c ---- */
+  next_retreat_state() {
+    const enemy = this.enemy;
+    const current_move_dir = retreat_states[this.retreat_state][this.retreat_move_idx][0];
+    switch (this.line) {
+    case LINE.FRONT_LEFT:
+      if (enemy_at_right(enemy) || enemy_at_front(enemy)) { return RETREAT.ALIGN_RIGHT; }
+      else if (enemy_at_left(enemy)) { return RETREAT.ALIGN_LEFT; }
+      return RETREAT.REVERSE;
+    case LINE.FRONT_RIGHT:
+      if (enemy_at_left(enemy) || enemy_at_front(enemy)) { return RETREAT.ALIGN_LEFT; }
+      else if (enemy_at_right(enemy)) { return RETREAT.ALIGN_RIGHT; }
+      return RETREAT.REVERSE;
+    case LINE.BACK_LEFT:
+      if (current_move_dir === DIR.REVERSE) { return RETREAT.ARCTURN_RIGHT; }
+      else if (this.retreat_state === RETREAT.ARCTURN_RIGHT) { return RETREAT.ARCTURN_RIGHT; }
+      return RETREAT.FORWARD;
+    case LINE.BACK_RIGHT:
+      if (current_move_dir === DIR.REVERSE) { return RETREAT.ARCTURN_LEFT; }
+      else if (this.retreat_state === RETREAT.ARCTURN_LEFT) { return RETREAT.ARCTURN_LEFT; }
+      return RETREAT.FORWARD;
+    case LINE.FRONT:
+      if (enemy_at_left(enemy)) { return RETREAT.ALIGN_LEFT; }
+      else if (enemy_at_right(enemy)) { return RETREAT.ALIGN_RIGHT; }
+      return RETREAT.REVERSE;
+    case LINE.BACK: return RETREAT.FORWARD;
+    case LINE.LEFT: return RETREAT.ARCTURN_RIGHT;
+    case LINE.RIGHT: return RETREAT.ARCTURN_LEFT;
+    default:
+      this.ASSERT(false, "state_retreat.c: no line to retreat from");
+    }
+    return RETREAT.REVERSE;
+  }
+  start_retreat_move() {
+    const moves = retreat_states[this.retreat_state];
+    this.ASSERT(this.retreat_move_idx < moves.length, "state_retreat.c: move index");
+    const move = moves[this.retreat_move_idx];
+    this.timer_start(move[2]);
+    this.drive_set(move[0], move[1]);
+  }
+  state_retreat_run() {
+    const prev = this.retreat_state;
+    this.retreat_move_idx = 0;
+    this.retreat_state = this.next_retreat_state();
+    if (prev !== this.retreat_state || this.state !== STATE.RETREAT) {
+      this.hal.trace("retreat: " + nameOf(RETREAT, this.retreat_state) + " (line " + nameOf(LINE, this.line) + ")");
+    }
+    this.start_retreat_move();
+  }
+  state_retreat_enter(from, ev) {
+    if (from === STATE.SEARCH || from === STATE.ATTACK) {
+      this.ASSERT(ev === EVENT.LINE, "state_retreat.c: unexpected event");
+      this.state_retreat_run();
+    } else if (from === STATE.RETREAT) {
+      if (ev === EVENT.LINE) {
+        this.state_retreat_run();
+      } else if (ev === EVENT.TIMOUT) {
+        this.retreat_move_idx++;
+        if (this.retreat_move_idx >= retreat_states[this.retreat_state].length) {
+          /* Like the firmware, leave the index pointing at a valid move */
+          this.retreat_move_idx = 0;
+          this.post_internal_event(EVENT.FINISHED);
+        } else {
+          this.start_retreat_move();
+        }
+      }
+      /* ENEMY and NONE: ignore the enemy while retreating */
+    } else {
+      this.ASSERT(false, "state_retreat.c: entered from WAIT or MANUAL");
+    }
+  }
+
+  state_manual_enter(ev) {
+    if (ev !== EVENT.COMMAND) { return; }
+    switch (this.cmd) {
+    case IR_CMD.UP:    this.drive_set(DIR.FORWARD, SPEED.FAST); break;
+    case IR_CMD.DOWN:  this.drive_set(DIR.REVERSE, SPEED.FAST); break;
+    case IR_CMD.LEFT:  this.drive_set(DIR.ROTATE_LEFT, SPEED.FAST); break;
+    case IR_CMD.RIGHT: this.drive_set(DIR.ROTATE_RIGHT, SPEED.FAST); break;
+    default:           this.drive_stop(); break;
+    }
+  }
+
+  process_input() {
+    this.enemy = this.enemy_get();
+    this.line = this.line_get();
+    this.cmd = this.hal.irCmd();
+    this.input_history_save({ enemy: this.enemy, line: this.line });
+
+    if (this.cmd !== IR_CMD.NONE) { return EVENT.COMMAND; }
+    if (this.internal_event !== EVENT.NONE) {
+      const ev = this.internal_event;
+      this.internal_event = EVENT.NONE;
+      return ev;
+    }
+    if (this.timer_timed_out()) {
+      this.timer_clear();
+      return EVENT.TIMOUT;
+    }
+    if (this.line !== LINE.NONE) { return EVENT.LINE; }
+    if (this.enemy.position !== POS.NONE) { return EVENT.ENEMY; }
+    return EVENT.NONE;
+  }
+
+  /* One iteration of the while (1) loop in state_machine_run() */
+  step() {
+    if (this.asserted) { return; }
+    const ev = this.process_input();
+    for (const [from, event, next] of state_transitions) {
+      if (from === this.state && event === ev) {
+        if (next !== this.state) {
+          this.timer_clear();
+          this.hal.trace(nameOf(STATE, this.state) + " -> " + nameOf(STATE, next) + " (" + this.eventDetail(ev) + ")");
+        }
+        const prev = this.state;
+        switch (next) {
+        case STATE.WAIT:    this.drive_stop(); break;
+        case STATE.SEARCH:  this.state_search_enter(prev, ev); break;
+        case STATE.ATTACK:  this.state_attack_enter(); break;
+        case STATE.RETREAT: this.state_retreat_enter(prev, ev); break;
+        case STATE.MANUAL:  this.state_manual_enter(ev); break;
+        }
+        this.state = next;
+        break;
+      }
+    }
+  }
+
+  eventDetail(ev) {
+    switch (ev) {
+    case EVENT.ENEMY: return "ENEMY_" + nameOf(POS, this.enemy.position);
+    case EVENT.LINE: return "LINE_" + nameOf(LINE, this.line);
+    case EVENT.COMMAND: return "CMD_" + nameOf(IR_CMD, this.cmd);
+    default: return nameOf(EVENT, ev);
+    }
+  }
+
+  substateName() {
+    switch (this.state) {
+    case STATE.SEARCH: return this.search_substate === SEARCH_STATE_ROTATE ? "ROTATE" : "FORWARD";
+    case STATE.ATTACK:
+      return enemy_at_front(this.enemy) ? "FORWARD" : (enemy_at_left(this.enemy) ? "ARCTURN_LEFT" : "ARCTURN_RIGHT");
+    case STATE.RETREAT:
+      return nameOf(RETREAT, this.retreat_state) + " " + (this.retreat_move_idx + 1) + "/"
+           + retreat_states[this.retreat_state].length;
+    default: return "-";
+    }
+  }
+}
+
+function inputToString(input) {
+  const e = input.enemy.position === POS.NONE ? "-" : nameOf(POS, input.enemy.position) + "/" + nameOf(RANGE, input.enemy.range);
+  const l = input.line === LINE.NONE ? "-" : nameOf(LINE, input.line);
+  return "E:" + e + " L:" + l;
+}
+
+/* ------------------------------- Part 2: WORLD ----------------------------- */
+
+const WORLD = {
+  DT: 0.001,                 /* s, physics step = one firmware loop iteration */
+  DOHYO_OUTER_R: 0.385,      /* m, 77 cm across including the border */
+  DOHYO_INNER_R: 0.360,      /* m, 2.5 cm white border */
+  BOT_SIZE: 0.10,            /* m, 10 x 10 cm */
+  BOT_MASS: 0.5,             /* kg */
+  HALF_TRACK: 0.044,         /* m, wheel centre to robot centre */
+  WHEEL_DIAMETER: 0.043,     /* m */
+  V_BATTERY: 3.7,            /* V, one 18650 cell, nominal */
+  DRIVER_LOSS: 0.938,        /* TB6612FNG voltage loss factor */
+  MOTOR_RATED_V: 6.0,        /* N20 6 V 400 RPM */
+  MOTOR_NOLOAD_RPM: 400,
+  MOTOR_STALL_TORQUE: 0.06,  /* N m at 6 V (approximate for this gearing) */
+  MU_DRIVE: 1.0,             /* rubber wheel grip along the driving direction */
+  MU_SIDE: 0.35,             /* sliding sideways */
+  GEAR_FRICTION: 0.45,       /* N per wheel, the gearbox resists being pushed */
+  GRIP_VARIATION: 0.20,      /* each wheel's push varies by up to +-20 % (dust, scratches) */
+  GRIP_PERIOD_MS: 700,       /* how often the grip of each wheel changes */
+  ANGULAR_DAMPING: 6.0,      /* 1/s */
+  RESTITUTION: 0.2,
+  SIDE_SENSOR_ANGLE: 35 * Math.PI / 180,
+  RANGE_MAX_M: 0.75,
+  RANGE_PERIOD_MS: 30,       /* VL53L0X delivers a new value about every 30 ms */
+  ADC_WHITE: 300, ADC_BLACK: 3000,
+  G: 9.81,
+};
+WORLD.V_NOLOAD = WORLD.MOTOR_NOLOAD_RPM / 60 * Math.PI * WORLD.WHEEL_DIAMETER;      /* m/s at 6 V */
+WORLD.F_STALL = WORLD.MOTOR_STALL_TORQUE / (WORLD.WHEEL_DIAMETER / 2);              /* N at 6 V */
+WORLD.INERTIA = WORLD.BOT_MASS * (2 * WORLD.BOT_SIZE * WORLD.BOT_SIZE) / 12;        /* kg m^2 */
+
+/* Small deterministic random generator (same match every time for a given seed) */
+function makeRng(seed) {
+  /* Mix the seed first so that seeds 1, 2, 3... give unrelated sequences */
+  let s = (Math.imul((seed >>> 0) ^ 0x9E3779B9, 2654435761) >>> 0) || 1;
+  return function () {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+class Bot {
+  constructor(name) {
+    this.name = name;
+    this.x = 0; this.y = 0; this.a = 0;       /* m, m, rad (counter-clockwise, 0 = +x) */
+    this.vx = 0; this.vy = 0; this.w = 0;
+    this.volt = [0, 0];                       /* signed motor voltages, left and right */
+    this.ranges = [VL53L0X_OUT_OF_RANGE, VL53L0X_OUT_OF_RANGE, VL53L0X_OUT_OF_RANGE]; /* front, left, right */
+    this.adc = [WORLD.ADC_BLACK, WORLD.ADC_BLACK, WORLD.ADC_BLACK, WORLD.ADC_BLACK];  /* fl, fr, bl, br */
+    this.wheelOut = [false, false];
+    this.grip = [1, 1];                       /* slowly varying grip factor per wheel */
+  }
+  place(x, y, a) {
+    this.x = x; this.y = y; this.a = a; this.vx = 0; this.vy = 0; this.w = 0; this.volt = [0, 0];
+  }
+  /* Robot frame (forward, left) to world */
+  toWorld(f, l) {
+    const c = Math.cos(this.a), s = Math.sin(this.a);
+    return [this.x + f * c - l * s, this.y + f * s + l * c];
+  }
+  corners() {
+    const h = WORLD.BOT_SIZE / 2;
+    return [this.toWorld(h, h), this.toWorld(h, -h), this.toWorld(-h, -h), this.toWorld(-h, h)];
+  }
+  wheelPos(side) { return this.toWorld(0, side === 0 ? WORLD.HALF_TRACK : -WORLD.HALF_TRACK); }
+  /* fl, fr, bl, br */
+  lineSensorPos(i) {
+    const h = WORLD.BOT_SIZE / 2 - 0.006;
+    return this.toWorld(i < 2 ? h : -h, (i % 2 === 0) ? h : -h);
+  }
+  /* front, left, right: [origin, direction angle] */
+  rangeSensor(i) {
+    const h = WORLD.BOT_SIZE / 2;
+    if (i === VL53L0X_IDX_FRONT) { return [this.toWorld(h, 0), this.a]; }
+    if (i === VL53L0X_IDX_LEFT) { return [this.toWorld(h, 0.025), this.a + WORLD.SIDE_SENSOR_ANGLE]; }
+    return [this.toWorld(h, -0.025), this.a - WORLD.SIDE_SENSOR_ANGLE];
+  }
+}
+
+/* Distance along a ray to a bot's square body, or Infinity */
+function rayBot(ox, oy, ang, bot) {
+  /* Transform the ray into the bot frame, then a slab test against the square */
+  const c = Math.cos(-bot.a), s = Math.sin(-bot.a);
+  const dx = ox - bot.x, dy = oy - bot.y;
+  const px = dx * c - dy * s, py = dx * s + dy * c;
+  const ra = ang - bot.a;
+  const rx = Math.cos(ra), ry = Math.sin(ra);
+  const h = WORLD.BOT_SIZE / 2;
+  let tmin = 0, tmax = Infinity;
+  for (const [p, r] of [[px, rx], [py, ry]]) {
+    if (Math.abs(r) < 1e-9) {
+      if (p < -h || p > h) { return Infinity; }
+    } else {
+      let t1 = (-h - p) / r, t2 = (h - p) / r;
+      if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
+      if (t1 > tmin) { tmin = t1; }
+      if (t2 < tmax) { tmax = t2; }
+      if (tmin > tmax) { return Infinity; }
+    }
+  }
+  return tmin;
+}
+
+function pointInBot(p, bot) {
+  const c = Math.cos(-bot.a), s = Math.sin(-bot.a);
+  const dx = p[0] - bot.x, dy = p[1] - bot.y;
+  const h = WORLD.BOT_SIZE / 2 + 1e-6;
+  return Math.abs(dx * c - dy * s) <= h && Math.abs(dx * s + dy * c) <= h;
+}
+
+class Sim {
+  constructor(seed) {
+    this.rng = makeRng(seed === undefined ? 1 : seed);
+    this.nsumo = new Bot("NSUMO");
+    this.opp = new Bot("OPPONENT");
+    this.onTrace = function () {};
+    this.score = [0, 0];
+    this.aiOpponent = false;
+    this.oppDrive = [0, 0];        /* manual opponent: left, right in -1..1 */
+    this.fw = new NsumoFirmware(this.makeHal(this.nsumo, true));
+    this.fwOpp = new NsumoFirmware(this.makeHal(this.opp, false));
+    this.resetMatch();
+  }
+
+  makeHal(bot, traced) {
+    const sim = this;
+    bot.irQueue = [];
+    return {
+      millis: function () { return sim.ms; },
+      ranges: function () { return bot.ranges; },
+      adc: function () { return bot.adc; },
+      irCmd: function () { return bot.irQueue.length ? bot.irQueue.shift() : IR_CMD.NONE; },
+      motor: function (side, mode, duty) {
+        const v = duty / 100 * WORLD.V_BATTERY * WORLD.DRIVER_LOSS;
+        bot.volt[side] = mode === MODE_FORWARD ? v : (mode === MODE_REVERSE ? -v : 0);
+      },
+      trace: function (text, warn) { if (traced) { sim.onTrace(text, !!warn); } },
+    };
+  }
+
+  resetMatch() {
+    this.score = [0, 0];
+    this.autoRestart = false;
+    this.newRound();
+  }
+
+  newRound() {
+    this.ms = 0;
+    this.roundOver = null;       /* null, or { winner, atMs } */
+    this.pendingStartMs = -1;
+    this.started = false;        /* true once the first IR command of the round is sent */
+    const jitter = () => (this.rng() - 0.5) * 0.6;
+    this.nsumo.place(0.20, 0.0, Math.PI / 2 + jitter());
+    this.opp.place(-0.15, 0.15, 0 + jitter());
+    this.nsumo.irQueue.length = 0;
+    this.opp.irQueue.length = 0;
+    this.fw.reset();
+    this.fwOpp.reset();
+    this.sampleSensors(this.nsumo, this.opp, true);
+    this.sampleSensors(this.opp, this.nsumo, true);
+    if (this.autoRestart) { this.pendingStartMs = 1000; }
+  }
+
+  /* A button press on the IR remote */
+  pressRemote(name) {
+    const cmd = IR_CMD[name];
+    if (cmd === undefined || cmd === IR_CMD.NONE) { return; }
+    if (this.roundOver) { return; }   /* between rounds the robots are being put back */
+    this.onTrace("ir: NEC cmd 0x" + cmd.toString(16).toUpperCase().padStart(2, "0") + " (" + name + ")", false);
+    this.nsumo.irQueue.push(cmd);
+    if (!this.started) {
+      /* First command of the round starts the match; one remote starts both robots */
+      this.started = true;
+      this.autoRestart = true;
+      if (this.aiOpponent) { this.opp.irQueue.push(IR_CMD.OK); }
+    } else {
+      /* Any later command puts the Nsumo in MANUAL: do not restart rounds by ourselves */
+      this.autoRestart = false;
+    }
+  }
+
+  setAiOpponent(on) {
+    this.aiOpponent = on;
+    this.fwOpp.reset();
+    this.opp.irQueue.length = 0;
+    this.opp.volt = [0, 0];
+    if (on && this.started) { this.opp.irQueue.push(IR_CMD.OK); }
+  }
+
+  sampleSensors(bot, other, force) {
+    /* Line sensors: white border reads low, everything else reads high */
+    for (let i = 0; i < 4; i++) {
+      const p = bot.lineSensorPos(i);
+      const r = Math.hypot(p[0], p[1]);
+      const white = r >= WORLD.DOHYO_INNER_R && r <= WORLD.DOHYO_OUTER_R;
+      const noise = Math.round((this.rng() - 0.5) * 80);
+      bot.adc[i] = (white ? WORLD.ADC_WHITE : WORLD.ADC_BLACK) + noise;
+    }
+    /* Range sensors */
+    if (force || this.ms % WORLD.RANGE_PERIOD_MS === 0) {
+      for (let i = 0; i < 3; i++) {
+        const [o, ang] = bot.rangeSensor(i);
+        const d = rayBot(o[0], o[1], ang, other);
+        bot.ranges[i] = d <= WORLD.RANGE_MAX_M ? Math.round(d * 1000) : VL53L0X_OUT_OF_RANGE;
+      }
+    }
+  }
+
+  integrate(bot) {
+    const W = WORLD, dt = W.DT;
+    const c = Math.cos(bot.a), s = Math.sin(bot.a);
+    const vf = bot.vx * c + bot.vy * s;              /* forward speed */
+    const kv = W.F_STALL / W.V_NOLOAD;
+    const fmax = W.MU_DRIVE * W.BOT_MASS * W.G / 2;
+    const force = [0, 0];
+    for (let side = 0; side < 2; side++) {
+      const wp = bot.wheelPos(side);
+      bot.wheelOut[side] = Math.hypot(wp[0], wp[1]) > W.DOHYO_OUTER_R;
+      if (bot.wheelOut[side]) { continue; }          /* a wheel off the dohyo has no grip */
+      const vw = vf + (side === 0 ? -1 : 1) * bot.w * W.HALF_TRACK;
+      /* Linear DC motor: stall force scales with voltage, falls with wheel speed */
+      let f = W.F_STALL * (bot.volt[side] / W.MOTOR_RATED_V) * bot.grip[side] - kv * vw;
+      if (bot.volt[side] === 0) {
+        /* An unpowered gearbox resists being pushed */
+        f -= Math.max(-W.GEAR_FRICTION, Math.min(W.GEAR_FRICTION, vw * 100));
+      }
+      if (f > fmax) { f = fmax; } else if (f < -fmax) { f = -fmax; }
+      force[side] = f;
+    }
+    const acc = (force[0] + force[1]) / W.BOT_MASS;
+    bot.vx += acc * c * dt;
+    bot.vy += acc * s * dt;
+    bot.w += (force[1] - force[0]) * W.HALF_TRACK / W.INERTIA * dt;
+    bot.w *= Math.exp(-W.ANGULAR_DAMPING * dt);
+    /* Sideways friction (only while at least one wheel is on the dohyo) */
+    if (!(bot.wheelOut[0] && bot.wheelOut[1])) {
+      const vl = -bot.vx * s + bot.vy * c;
+      const lim = W.MU_SIDE * W.G * dt;
+      const dv = Math.max(-lim, Math.min(lim, vl));
+      bot.vx -= -s * dv;
+      bot.vy -= c * dv;
+    }
+    bot.x += bot.vx * dt;
+    bot.y += bot.vy * dt;
+    bot.a += bot.w * dt;
+  }
+
+  collide(a, b) {
+    /* Separating axis test for two rotated squares */
+    const ca = a.corners(), cb = b.corners();
+    const axes = [[Math.cos(a.a), Math.sin(a.a)], [-Math.sin(a.a), Math.cos(a.a)],
+                  [Math.cos(b.a), Math.sin(b.a)], [-Math.sin(b.a), Math.cos(b.a)]];
+    let best = Infinity, nx = 0, ny = 0;
+    for (const [ax, ay] of axes) {
+      let amin = Infinity, amax = -Infinity, bmin = Infinity, bmax = -Infinity;
+      for (const p of ca) { const d = p[0] * ax + p[1] * ay; if (d < amin) { amin = d; } if (d > amax) { amax = d; } }
+      for (const p of cb) { const d = p[0] * ax + p[1] * ay; if (d < bmin) { bmin = d; } if (d > bmax) { bmax = d; } }
+      const overlap = Math.min(amax, bmax) - Math.max(amin, bmin);
+      if (overlap <= 0) { return; }
+      if (overlap < best) { best = overlap; nx = ax; ny = ay; }
+    }
+    /* Normal points from a to b */
+    if ((b.x - a.x) * nx + (b.y - a.y) * ny < 0) { nx = -nx; ny = -ny; }
+    /* Contact point: average of the corners that are inside the other robot */
+    let px = 0, py = 0, n = 0;
+    for (const p of ca) { if (pointInBot(p, b)) { px += p[0]; py += p[1]; n++; } }
+    for (const p of cb) { if (pointInBot(p, a)) { px += p[0]; py += p[1]; n++; } }
+    if (n === 0) { px = (a.x + b.x) / 2; py = (a.y + b.y) / 2; } else { px /= n; py /= n; }
+    /* Push the robots apart */
+    a.x -= nx * best / 2; a.y -= ny * best / 2;
+    b.x += nx * best / 2; b.y += ny * best / 2;
+    /* Impulse */
+    const rax = px - a.x, ray = py - a.y, rbx = px - b.x, rby = py - b.y;
+    const vax = a.vx - a.w * ray, vay = a.vy + a.w * rax;
+    const vbx = b.vx - b.w * rby, vby = b.vy + b.w * rbx;
+    const vn = (vbx - vax) * nx + (vby - vay) * ny;
+    if (vn >= 0) { return; }
+    const ran = rax * ny - ray * nx, rbn = rbx * ny - rby * nx;
+    const m = WORLD.BOT_MASS, I = WORLD.INERTIA;
+    const j = -(1 + WORLD.RESTITUTION) * vn / (2 / m + (ran * ran + rbn * rbn) / I);
+    a.vx -= j * nx / m; a.vy -= j * ny / m; a.w -= ran * j / I;
+    b.vx += j * nx / m; b.vy += j * ny / m; b.w += rbn * j / I;
+  }
+
+  isOut(bot) { return Math.hypot(bot.x, bot.y) > WORLD.DOHYO_OUTER_R; }
+
+  /* Advance the world by one millisecond */
+  step() {
+    this.ms++;
+    if (this.roundOver) {
+      /* Let the robots coast for two seconds, then set up the next round */
+      this.nsumo.volt = [0, 0]; this.opp.volt = [0, 0];
+      this.integrate(this.nsumo); this.integrate(this.opp); this.collide(this.nsumo, this.opp);
+      if (this.ms - this.roundOver.atMs >= 2000) { this.newRound(); }
+      return;
+    }
+    if (this.pendingStartMs >= 0 && this.ms >= this.pendingStartMs) {
+      this.pendingStartMs = -1;
+      this.pressRemote("OK");
+    }
+    if (this.ms % WORLD.GRIP_PERIOD_MS === 0) {
+      /* Grip changes now and then, so two equal robots do not stay locked forever */
+      for (const bot of [this.nsumo, this.opp]) {
+        bot.grip = [1 + (this.rng() - 0.5) * 2 * WORLD.GRIP_VARIATION, 1 + (this.rng() - 0.5) * 2 * WORLD.GRIP_VARIATION];
+      }
+    }
+    this.sampleSensors(this.nsumo, this.opp, false);
+    this.sampleSensors(this.opp, this.nsumo, false);
+    this.fw.step();
+    if (this.aiOpponent) {
+      this.fwOpp.step();
+    } else {
+      const v = WORLD.V_BATTERY * WORLD.DRIVER_LOSS;
+      this.opp.volt = [this.oppDrive[0] * v, this.oppDrive[1] * v];
+    }
+    this.integrate(this.nsumo);
+    this.integrate(this.opp);
+    this.collide(this.nsumo, this.opp);
+
+    const nOut = this.isOut(this.nsumo), oOut = this.isOut(this.opp);
+    if (nOut || oOut) {
+      let winner;
+      if (nOut && oOut) { winner = "DRAW"; }
+      else if (oOut) { winner = "NSUMO"; this.score[0]++; }
+      else { winner = "OPPONENT"; this.score[1]++; }
+      this.roundOver = { winner: winner, atMs: this.ms };
+      this.onTrace("match: " + (winner === "DRAW" ? "both robots left the dohyo" : winner + " wins the round")
+                   + " after " + (this.ms / 1000).toFixed(1) + " s", true);
+    }
+  }
+}
+
+/* For the automated tests (node), not used in the browser */
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { Sim, NsumoFirmware, WORLD, STATE, EVENT, POS, RANGE, LINE, RETREAT, IR_CMD, DIR, SPEED,
+                     rayBot, nameOf, VL53L0X_OUT_OF_RANGE };
+}
+
+/* --------------------------------- Part 3: UI ------------------------------ */
+
+if (typeof document !== "undefined") { (function () {
+  const $ = function (id) { return document.getElementById(id); };
+  const canvas = $("arena"), ctx = canvas.getContext("2d");
+  const traceEl = $("trace");
+  const sim = new Sim((Date.now() & 0xffff) + 1);
+  let speed = 1;
+  const SPEEDS = [0.5, 1, 2];
+
+  /* ---- UART trace console ---- */
+  const MAX_TRACE_LINES = 300;
+  sim.onTrace = function (text, warn) {
+    const line = document.createElement("div");
+    const t = document.createElement("span");
+    t.className = "t";
+    t.textContent = "[" + String(sim.ms).padStart(6, " ") + "] ";
+    line.appendChild(t);
+    const m = document.createElement("span");
+    if (warn) { m.className = "w"; }
+    m.textContent = text;
+    line.appendChild(m);
+    const atBottom = traceEl.scrollTop + traceEl.clientHeight >= traceEl.scrollHeight - 8;
+    traceEl.appendChild(line);
+    while (traceEl.childNodes.length > MAX_TRACE_LINES) { traceEl.removeChild(traceEl.firstChild); }
+    if (atBottom) { traceEl.scrollTop = traceEl.scrollHeight; }
+  };
+  sim.onTrace("boot: nsumo (browser build), state machine in WAIT", false);
+
+  /* ---- Controls ---- */
+  document.querySelectorAll("[data-cmd]").forEach(function (b) {
+    b.addEventListener("click", function () { sim.pressRemote(b.dataset.cmd); b.blur(); });
+  });
+  $("btnManual").addEventListener("click", function () {
+    /* MANUAL is entered by any command while the robot is running. From WAIT
+     * the firmware needs one command to start first, so press twice. */
+    if (!sim.started) { sim.pressRemote("OK"); }
+    sim.pressRemote("0");
+    this.blur();
+  });
+  $("btnReset").addEventListener("click", function () {
+    sim.resetMatch();
+    traceEl.textContent = "";
+    sim.onTrace("reset: match reset, state machine in WAIT", false);
+    this.blur();
+  });
+  $("chkAI").addEventListener("change", function () {
+    sim.setAiOpponent(this.checked);
+    sim.onTrace("opponent: " + (this.checked ? "AI sparring bot (same firmware)" : "keyboard control"), false);
+  });
+  $("speed").addEventListener("input", function () {
+    speed = SPEEDS[Number(this.value)];
+    $("speedv").textContent = speed + "x";
+  });
+
+  const keys = {};
+  function updateOpponentDrive() {
+    const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const t = (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0);
+    const clamp = function (v) { return Math.max(-1, Math.min(1, v)); };
+    sim.oppDrive = [clamp(f - t), clamp(f + t)];
+  }
+  const DRIVE_KEYS = ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+  window.addEventListener("keydown", function (e) {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON") && e.code === "Space") { return; }
+    if (DRIVE_KEYS.indexOf(e.code) >= 0) {
+      keys[e.code] = true; updateOpponentDrive(); e.preventDefault();
+    } else if (e.code === "Space" && !e.repeat) {
+      sim.pressRemote("OK"); e.preventDefault();
+    }
+  });
+  window.addEventListener("keyup", function (e) {
+    if (DRIVE_KEYS.indexOf(e.code) >= 0) { keys[e.code] = false; updateOpponentDrive(); }
+  });
+  window.addEventListener("blur", function () {
+    for (const k in keys) { keys[k] = false; }
+    updateOpponentDrive();
+  });
+
+  /* ---- Canvas ---- */
+  let scale = 1, cx = 0, cy = 0, cssW = 0, cssH = 0;
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const r = canvas.getBoundingClientRect();
+    cssW = r.width; cssH = r.height;
+    canvas.width = Math.max(1, Math.round(cssW * dpr));
+    canvas.height = Math.max(1, Math.round(cssH * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scale = Math.min(cssW, cssH) / 0.92;   /* pixels per metre: 92 cm fits the short side */
+    cx = cssW / 2; cy = cssH / 2;
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  const X = function (x) { return cx + x * scale; };
+  const Y = function (y) { return cy - y * scale; };   /* world y is up, canvas y is down */
+
+  function drawArena() {
+    ctx.fillStyle = "#0b0d10";
+    ctx.fillRect(0, 0, cssW, cssH);
+    /* 5 cm technical grid */
+    ctx.strokeStyle = "#141920"; ctx.lineWidth = 1;
+    ctx.beginPath();
+    const g = 0.05 * scale;
+    for (let x = cx % g; x < cssW; x += g) { ctx.moveTo(x, 0); ctx.lineTo(x, cssH); }
+    for (let y = cy % g; y < cssH; y += g) { ctx.moveTo(0, y); ctx.lineTo(cssW, y); }
+    ctx.stroke();
+    /* Dohyo */
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath(); ctx.arc(cx, cy, WORLD.DOHYO_OUTER_R * scale, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = "#16181d";
+    ctx.beginPath(); ctx.arc(cx, cy, WORLD.DOHYO_INNER_R * scale, 0, 2 * Math.PI); ctx.fill();
+    /* Scale bar */
+    ctx.strokeStyle = "#8b95a5"; ctx.fillStyle = "#8b95a5"; ctx.lineWidth = 2;
+    const bx = cssW - 24 - 0.1 * scale, by = cssH - 22;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 0.1 * scale, by); ctx.stroke();
+    ctx.font = "11px ui-monospace, Menlo, Consolas, monospace"; ctx.textAlign = "center";
+    ctx.fillText("10 cm", bx + 0.05 * scale, by - 6);
+  }
+
+  function drawRays(bot) {
+    for (let i = 0; i < 3; i++) {
+      const [o, ang] = bot.rangeSensor(i);
+      const hit = bot.ranges[i] < RANGE_MAX_DOHYO_MM;
+      const len = hit ? bot.ranges[i] / 1000 : WORLD.RANGE_MAX_M;
+      const ex = o[0] + Math.cos(ang) * len, ey = o[1] + Math.sin(ang) * len;
+      ctx.strokeStyle = hit ? (bot.ranges[i] < RANGE_CLOSE_MM ? "#ef4444" : "#f59e0b") : "rgba(34,197,94,.45)";
+      ctx.lineWidth = hit ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(X(o[0]), Y(o[1])); ctx.lineTo(X(ex), Y(ey)); ctx.stroke();
+      if (hit) {
+        ctx.fillStyle = "#fde68a"; ctx.font = "11px ui-monospace, Menlo, Consolas, monospace"; ctx.textAlign = "center";
+        ctx.fillText(bot.ranges[i] + " mm", X((o[0] + ex) / 2), Y((o[1] + ey) / 2) - 5);
+      }
+    }
+  }
+
+  function drawBot(bot, isNsumo) {
+    ctx.save();
+    ctx.translate(X(bot.x), Y(bot.y));
+    ctx.rotate(-bot.a);                 /* canvas rotates clockwise for positive angles */
+    const u = scale, h = WORLD.BOT_SIZE / 2 * u;
+    const wheelW = 0.0125 * u, wheelL = WORLD.WHEEL_DIAMETER * u;
+    /* In this frame +x is forward and -y is the robot's left */
+    ctx.fillStyle = isNsumo ? "#f97316" : "#475569";
+    ctx.fillRect(-wheelL / 2, -h, wheelL, wheelW);
+    ctx.fillRect(-wheelL / 2, h - wheelW, wheelL, wheelW);
+    ctx.fillStyle = isNsumo ? "#1b2230" : "#15803d";
+    ctx.strokeStyle = isNsumo ? "#3b4658" : "#22c55e"; ctx.lineWidth = 1.5;
+    const bw = h - wheelW;
+    ctx.beginPath(); ctx.rect(-h, -bw, 2 * h, 2 * bw); ctx.fill(); ctx.stroke();
+    if (isNsumo) {
+      /* Black Pill module with its two pin rows */
+      const pl = 0.053 * u, pw = 0.021 * u;
+      ctx.fillStyle = "#0b0f16"; ctx.strokeStyle = "#475569"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.rect(-pl / 2 - 0.008 * u, -pw / 2, pl, pw); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#d4af37";
+      for (let i = 0; i < 10; i++) {
+        const px = -pl / 2 - 0.008 * u + (i + 0.6) * pl / 10.4;
+        ctx.fillRect(px, -pw / 2 + 1, 1.6, 1.6); ctx.fillRect(px, pw / 2 - 2.6, 1.6, 1.6);
+      }
+      ctx.fillStyle = "#111827"; ctx.strokeStyle = "#64748b";
+      ctx.beginPath(); ctx.rect(-0.012 * u, -0.0045 * u, 0.009 * u, 0.009 * u); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#94a3b8"; ctx.font = Math.max(6, 0.008 * u) + "px ui-monospace, Menlo, Consolas, monospace";
+      ctx.textAlign = "left"; ctx.fillText("F401", 0.002 * u, 0.003 * u);
+      /* Sensor bar at the front */
+      ctx.fillStyle = "#334155"; ctx.fillRect(h - 0.008 * u, -0.032 * u, 0.006 * u, 0.064 * u);
+    } else {
+      ctx.fillStyle = "#14532d"; ctx.fillRect(-h * 0.5, -bw * 0.55, h, bw * 1.1);
+    }
+    /* Front marker */
+    ctx.fillStyle = isNsumo ? "#f97316" : "#bbf7d0";
+    ctx.beginPath(); ctx.moveTo(h - 2, 0); ctx.lineTo(h - 0.016 * u, -0.007 * u); ctx.lineTo(h - 0.016 * u, 0.007 * u);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    /* Line sensor dots */
+    for (let i = 0; i < 4; i++) {
+      const p = bot.lineSensorPos(i);
+      const white = bot.adc[i] < LINE_WHITE_THRESHOLD;
+      ctx.fillStyle = white ? "#ef4444" : "#22d3ee";
+      ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), white ? 4.5 : 2.5, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+
+  /* ---- Telemetry ---- */
+  function setText(id, text) { const el = $(id); if (el.textContent !== text) { el.textContent = text; } }
+  function updateTelemetry() {
+    const fw = sim.fw;
+    const stateName = fw.asserted ? "ASSERT" : nameOf(STATE, fw.state);
+    const badge = $("state");
+    if (badge.textContent !== stateName) { badge.textContent = stateName; badge.className = "badge " + stateName; }
+    setText("substate", fw.substateName());
+    setText("timer", fw.timer === 0 ? "-" : Math.max(0, fw.timer - sim.ms) + " ms");
+    const last = fw.input_history_last_directed_enemy();
+    setText("lastdir", last.position === POS.NONE ? "-" : nameOf(POS, last.position));
+    const tofIds = ["tofF", "tofL", "tofR"];
+    for (let i = 0; i < 3; i++) {
+      const v = sim.nsumo.ranges[i], el = $(tofIds[i]);
+      setText(tofIds[i], v >= VL53L0X_OUT_OF_RANGE ? "----" : String(v));
+      el.className = v < RANGE_MAX_DOHYO_MM ? "hit" : "";
+    }
+    for (let i = 0; i < 4; i++) {
+      const v = sim.nsumo.adc[i], el = $("adc" + i);
+      el.style.width = (v / 4095 * 100).toFixed(1) + "%";
+      el.className = "fill" + (v < LINE_WHITE_THRESHOLD ? " white" : "");
+      setText("adcv" + i, String(v));
+    }
+    const ids = ["A", "B"];
+    for (let s = 0; s < 2; s++) {
+      const el = $("pwm" + ids[s]);
+      el.style.width = fw.duty[s] + "%";
+      el.className = "fill pwm" + (fw.modes[s] === MODE_REVERSE ? " rev" : "");
+      const sign = fw.modes[s] === MODE_REVERSE ? "-" : "";
+      setText("pwmv" + ids[s], fw.modes[s] === MODE_STOP ? "stop" : sign + fw.duty[s] + "%");
+    }
+    setText("vbat", WORLD.V_BATTERY.toFixed(2) + " V");
+    setText("scoreN", String(sim.score[0]));
+    setText("scoreO", String(sim.score[1]));
+    const banner = $("banner");
+    let msg = "";
+    if (fw.asserted) { msg = "Firmware assert: " + fw.asserted; }
+    else if (sim.roundOver) { msg = sim.roundOver.winner === "DRAW" ? "Draw" : sim.roundOver.winner + " wins the round"; }
+    else if (fw.state === STATE.WAIT) {
+      msg = sim.pendingStartMs >= 0 ? "Next round starting..." : "Press START on the IR remote (or Space)";
+    }
+    setText("banner", msg);
+    banner.className = "banner" + (msg ? "" : " hidden");
+    setText("hud", "t = " + (sim.ms / 1000).toFixed(1) + " s   opponent: " + (sim.aiOpponent ? "AI" : "W A S D / arrows"));
+  }
+
+  /* ---- Main loop: fixed 1 ms physics steps ---- */
+  let lastTime = null, acc = 0;
+  function frame(now) {
+    if (lastTime === null) { lastTime = now; }
+    let elapsed = now - lastTime;
+    lastTime = now;
+    if (elapsed > 100) { elapsed = 100; }      /* tab was in the background */
+    acc += elapsed * speed;
+    let steps = Math.floor(acc);
+    acc -= steps;
+    while (steps-- > 0) { sim.step(); }
+    drawArena();
+    drawRays(sim.nsumo);
+    drawBot(sim.opp, false);
+    drawBot(sim.nsumo, true);
+    updateTelemetry();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.__sim = sim;   /* handy in the browser console */
+})(); }
+</script>
+</body>
+</html>
