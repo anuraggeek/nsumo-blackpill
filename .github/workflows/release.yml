@@ -14,7 +14,7 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install toolchains
         run: |
           sudo apt-get update
@@ -33,7 +33,7 @@ jobs:
           cp run_sim.bat sim/windows/ 2>/dev/null || true
           sed -i 's#sim\\windows\\bin#bin#' sim/windows/run_sim.bat || true
           (cd sim/windows && zip -r ../../dist/nsumo-sim-windows-x64.zip .)
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           generate_release_notes: true
